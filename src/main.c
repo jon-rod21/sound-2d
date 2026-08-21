@@ -1,54 +1,86 @@
-/*
-Raylib example file.
-This is an example main file for a simple raylib project.
-Use this as a starting point or replace it with your code.
-
-by Jeffery Myers is marked with CC0 1.0. To view a copy of this license, visit https://creativecommons.org/publicdomain/zero/1.0/
-
-*/
-
 #include "raylib.h"
+#include <stdio.h>
 
-#include "resource_dir.h"	// utility header for SearchAndSetResourceDir
+#include "rlgl.h"
+#include "raymath.h"
 
 int main ()
 {
-	// Tell the window to use vsync and work on high DPI displays
-	SetConfigFlags(FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI);
+	const int screenWidth = 800;
+	const int screenHeight = 600;
 
 	// Create the window and OpenGL context
-	InitWindow(800, 600, "Hello Raylib");
+	InitWindow(screenWidth, screenHeight, "Hello Raylib");
+	InitAudioDevice();
 
-	// Utility function from resource_dir.h to find the resources folder and set it as the current working directory so we can load from it
-	SearchAndSetResourceDir("resources");
+	Sound blip = LoadSound("src/blip.wav");
 
-	// Load a texture from the resources directory
-	Texture wabbit = LoadTexture("wabbit_alpha.png");
-	
-	// game loop
-	while (!WindowShouldClose())		// run the loop until the user presses ESCAPE or presses the Close button on the window
+	Wave blipWav = LoadWave("src/blip.wav");
+	float *ampArray = LoadWaveSamples(blipWav);
+	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
+
+	for (unsigned int i = 0; i < sampleCount; i++)
 	{
+		printf("\n%f", ampArray[i]);
+	}
+
+
+	Camera2D camera = { 0 };
+	camera.zoom = 1.0f;
+
+	int zoomMode = 0;
+	SetTargetFPS(60);
+
+
+	// game loop
+	while (!WindowShouldClose())
+	{
+
+		if (IsKeyPressed(KEY_SPACE)) PlaySound(blip);
+
+		if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+		{
+			Vector2 delta = GetMouseDelta();
+			delta = Vector2Scale(delta, -1.0f/camera.zoom);
+			camera.target = Vector2Add(camera.target, delta);
+		}
+
+		float wheel = GetMouseWheelMove();
+		if (wheel != 0)
+		{
+			Vector2 mouseWorldPos = GetScreenToWorld2D(GetMousePosition(), camera);
+			camera.offset = GetMousePosition();
+			camera.target = mouseWorldPos;
+			
+			float scale = 0.2f * wheel;
+			camera.zoom = Clamp(expf(logf(camera.zoom) + scale), 0.125f, 64.0f);
+		}
+
+
 		// drawing
 		BeginDrawing();
 
-		// Setup the back buffer for drawing (clear color and depth buffers)
-		ClearBackground(BLACK);
-
-		// draw some text using the default font
-		DrawText("Hello Raylib", 200,200,20,WHITE);
-
-		// draw our texture to the screen
-		DrawTexture(wabbit, 400, 200, WHITE);
+			ClearBackground(RAYWHITE);
 		
-		// end the frame and get ready for the next one  (display frame, poll input, etc...)
+			BeginMode2D(camera);
+				rlPushMatrix();
+					rlTranslatef(0, 25 * 50, 0);
+					rlRotatef(90, 1, 0, 0);
+					DrawGrid(100, 50);
+				rlPopMatrix();
+				DrawCircle(GetScreenWidth() / 2, GetScreenHeight() / 2, 50, MAROON);
+			EndMode2D();
+
+			// Mouse reference
+			DrawCircleV(GetMousePosition(), 4, DARKGRAY);
+			DrawTextEx(GetFontDefault(), TextFormat("[%i, %i]", GetMouseX(), GetMouseY()), Vector2Add(GetMousePosition(), (Vector2) { -44, -24}), 20, 2, BLACK);
 		EndDrawing();
+
+
 	}
+	UnloadSound(blip);
+	CloseAudioDevice();
 
-	// cleanup
-	// unload our texture so it can be cleaned up
-	UnloadTexture(wabbit);
-
-	// destroy the window and cleanup the OpenGL context
 	CloseWindow();
 	return 0;
 }
