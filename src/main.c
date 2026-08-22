@@ -19,10 +19,10 @@ int main ()
 	float *ampArray = LoadWaveSamples(blipWav);
 	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
 
-	for (unsigned int i = 0; i < sampleCount; i++)
-	{
-		printf("\n%f", ampArray[i]);
-	}
+//	for (unsigned int i = 0; i < sampleCount; i++)
+//	{
+//		printf("\n%f", ampArray[i]);
+//	}
 
 
 	Camera2D camera = { 0 };
@@ -63,12 +63,19 @@ int main ()
 			ClearBackground(RAYWHITE);
 		
 			BeginMode2D(camera);
-				rlPushMatrix();
-					rlTranslatef(0, 25 * 50, 0);
-					rlRotatef(90, 1, 0, 0);
-					DrawGrid(100, 50);
-				rlPopMatrix();
-				DrawCircle(GetScreenWidth() / 2, GetScreenHeight() / 2, 50, MAROON);
+//				rlPushMatrix();
+//					rlTranslatef(0, 25 * 50, 0);
+//					rlRotatef(90, 1, 0, 0);
+//					DrawGrid(100, 50);
+//				rlPopMatrix();
+				
+				for (int i = 0; i < sampleCount - 1 ; i++)
+				{
+//					DrawPixel(i, (GetScreenHeight() / 2) - (ampArray[i] * 100), BLACK);
+					DrawLine(i, (GetScreenHeight() / 2) - (ampArray[i] * 100), i + 1, (GetScreenHeight() / 2) - (ampArray[i + 1] * 100), BLACK);
+				}
+
+				DrawPixel(GetScreenWidth() / 2, GetScreenHeight() / 2, BLACK);
 			EndMode2D();
 
 			// Mouse reference
