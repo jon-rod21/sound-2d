@@ -4,10 +4,16 @@
 #include "rlgl.h"
 #include "raymath.h"
 
+
+void createGraph();
+void fft();
+
 int main ()
 {
 	const int screenWidth = 800;
 	const int screenHeight = 600;
+
+	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 
 	// Create the window and OpenGL context
 	InitWindow(screenWidth, screenHeight, "Hello Raylib");
@@ -19,11 +25,6 @@ int main ()
 	float *ampArray = LoadWaveSamples(blipWav);
 	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
 
-//	for (unsigned int i = 0; i < sampleCount; i++)
-//	{
-//		printf("\n%f", ampArray[i]);
-//	}
-
 
 	Camera2D camera = { 0 };
 	camera.zoom = 1.0f;
@@ -31,10 +32,15 @@ int main ()
 	int zoomMode = 0;
 	SetTargetFPS(60);
 
+	float offset = 0.0f;
 
 	// game loop
 	while (!WindowShouldClose())
 	{
+
+		float dt = GetFrameTime();
+		offset += dt * 100;
+		 
 
 		if (IsKeyPressed(KEY_SPACE)) PlaySound(blip);
 
@@ -60,27 +66,22 @@ int main ()
 		// drawing
 		BeginDrawing();
 
-			ClearBackground(RAYWHITE);
+			ClearBackground(BLACK);
 		
 			BeginMode2D(camera);
-//				rlPushMatrix();
-//					rlTranslatef(0, 25 * 50, 0);
-//					rlRotatef(90, 1, 0, 0);
-//					DrawGrid(100, 50);
-//				rlPopMatrix();
-				
+				createGraph();
+
 				for (int i = 0; i < sampleCount - 1 ; i++)
 				{
-//					DrawPixel(i, (GetScreenHeight() / 2) - (ampArray[i] * 100), BLACK);
-					DrawLine(i, (GetScreenHeight() / 2) - (ampArray[i] * 100), i + 1, (GetScreenHeight() / 2) - (ampArray[i + 1] * 100), BLACK);
+					int y1 = 200 + (int)(ampArray[i] * 150);
+					int y2 = 200 + (int)(ampArray[i + 1] * 150);
+					DrawLine((10 + i) - offset, y1, (11 + i) - offset, y2, WHITE);
 				}
 
-				DrawPixel(GetScreenWidth() / 2, GetScreenHeight() / 2, BLACK);
 			EndMode2D();
 
 			// Mouse reference
 			DrawCircleV(GetMousePosition(), 4, DARKGRAY);
-			DrawTextEx(GetFontDefault(), TextFormat("[%i, %i]", GetMouseX(), GetMouseY()), Vector2Add(GetMousePosition(), (Vector2) { -44, -24}), 20, 2, BLACK);
 		EndDrawing();
 
 
@@ -91,3 +92,12 @@ int main ()
 	CloseWindow();
 	return 0;
 }
+
+// x, y, width, height
+void createGraph()
+{
+	DrawRectangle(10, GetScreenHeight() - 20, GetScreenWidth(), 10, RED);
+	DrawRectangle(10, 10, 10, GetScreenHeight(), RED);
+}
+
+
