@@ -1,0 +1,195 @@
+#include "raylib.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include "rlgl.h"
+#include "raymath.h"
+#include "kiss_fft.h"
+
+
+typedef struct
+{
+    float **magnitudesDb;
+    int numHops;
+    int numBins;
+    int nfft;
+    int hop;
+} Spectrogram;
+
+
+
+void createGraph();
+int nearestPowerOf2(int n);
+Spectrogram computerSpec(float *ampArray, unsigned int frameCount, int sampleRate, float targetWindowMs);
+void freeSpec(Spectrogram *spec);
+
+int main ()
+{
+	const int screenWidth = 800;
+	const int screenHeight = 600;
+	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+	InitWindow(screenWidth, screenHeight, "Hello Raylib");
+	InitAudioDevice();
+
+	Sound blip = LoadSound("src/blip.wav");
+	Wave blipWav = LoadWave("src/blip.wav");
+	float *ampArray = LoadWaveSamples(blipWav);
+	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
+
+	Camera2D camera = { 0 };
+	camera.zoom = 1.0f;
+	SetTargetFPS(60);
+	float offset = 0.0f;
+
+
+
+
+    float targetWindowMs = 25.0f;
+    Spectrogram spec = computerSpec(ampArray, blipWav.frameCount, blipWav.sampleRate, targetWindowMs);
+
+
+
+
+
+
+
+
+	// game loop
+	while (!WindowShouldClose())
+	{
+
+    printf("\n%u", blipWav.sampleRate);
+    printf("\n%u", blipWav.channels);
+    printf("\n%u", blipWav.frameCount);
+
+		float dt = GetFrameTime();
+		offset += dt * 100;
+		 
+
+		if (IsKeyPressed(KEY_SPACE)) PlaySound(blip);
+
+		if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+		{
+			Vector2 delta = GetMouseDelta();
+			delta = Vector2Scale(delta, -1.0f/camera.zoom);
+			camera.target = Vector2Add(camera.target, delta);
+		}
+
+		float wheel = GetMouseWheelMove();
+		if (wheel != 0)
+		{
+			Vector2 mouseWorldPos = GetScreenToWorld2D(GetMousePosition(), camera);
+			camera.offset = GetMousePosition();
+			camera.target = mouseWorldPos;
+			
+			float scale = 0.2f * wheel;
+			camera.zoom = Clamp(expf(logf(camera.zoom) + scale), 0.125f, 64.0f);
+		}
+
+
+		// drawing
+		BeginDrawing();
+
+			ClearBackground(BLACK);
+		
+			BeginMode2D(camera);
+				createGraph();
+
+				for (int i = 0; i < sampleCount - 1 ; i++)
+				{
+					int y1 = 200 + (int)(ampArray[i] * 150);
+					int y2 = 200 + (int)(ampArray[i + 1] * 150);
+					DrawLine((10 + i) - offset, y1, (11 + i) - offset, y2, WHITE);
+				}
+
+			EndMode2D();
+
+			// Mouse reference
+			DrawCircleV(GetMousePosition(), 4, DARKGRAY);
+		EndDrawing();
+
+
+	}
+	UnloadSound(blip);
+	CloseAudioDevice();
+
+	CloseWindow();
+	return 0;
+}
+
+// x, y, width, height
+void createGraph()
+{
+	DrawRectangle(10, GetScreenHeight() - 20, GetScreenWidth(), 10, RED);
+	DrawRectangle(10, 10, 10, GetScreenHeight(), RED);
+}
+
+int nearestPowerOf2(int n)
+{
+    int power = 1;
+    while (power < n) power *= 2;
+    return power;
+}
+
+Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate, float targetWindowMs)
+{
+    Spectrogram spec = { 0 };
+
+
+    int nfft = (int)((targetWindowMs / 1000.0f) * sampleRate);
+    nfft = nearestPowerOf2(nfft);
+    int hop = nfft / 4;
+    int numBins = nfft / 2 + 1;
+    int numHops = (frameCount - nfft) / hop + 1;
+
+    spec.nfft = nfft;
+    spec.hop = hop;
+    spec.numBins = numBins;
+    spec.numHops = numHops;
+
+    spec.magnitudesDb = (float **)malloc(sizeof(float *) * numHops);
+    for (int h = 0; h < numHops; h++)
+    {
+        spec.magnitudesDb[h] = (float *)malloc(sizeof(float) * numBins);
+    }
+
+    float *hann = (float *)malloc(sizeof(float) * nfft);
+    for (int k = 0; k < nfft; k++)
+    {
+        hann[k] = 0.5f * (1.0f - cosf(2.0f * PI * k / (nfft - 1)));
+    } 
+
+
+    kiss_fft_cfg cfg = kiss_fft_alloc(nfft, 0, NULL, NULL);
+
+    
+
+
+
+    kiss_fft_cpx cx_in[nfft];
+    kiss_fft_cpx cx_out[nfft];
+
+
+    // hann windowing to reduce spectral leakage aka get a more accurate fft
+
+
+
+
+    // multiplying the windows by the hann windowing to 
+    for (int h = 0; h < numHops; h++)
+    {
+        int hopStart = h * hop;
+        for (int k = 0; k < nfft; k++)
+        {
+            cx_in[k].r = ampArray[hopStart + k] * hann[k];
+            cx_in[k].i = 0.0f;
+        }
+        kiss_fft(cfg, cx_in, cx_out);
+
+
+    }
+}
+
+
+
+

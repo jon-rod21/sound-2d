@@ -1,43 +1,52 @@
 #include "raylib.h"
 #include <stdio.h>
-
+#include <stdlib.h>
+#include <math.h>
 #include "rlgl.h"
 #include "raymath.h"
+#include "kiss_fft.h"
 
+typedef struct
+{
+    float **magnitudesDb;
+    int numHops;
+    int numBins;
+    int nfft;
+    int hop;
+} Spectrogram;
 
 void createGraph();
-void fft();
+int nearestPowerOf2(int n);
+Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate, float targetWindowMs);
+void freeSpec(Spectrogram *spec);
 
 int main ()
 {
 	const int screenWidth = 800;
 	const int screenHeight = 600;
-
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-
-	// Create the window and OpenGL context
 	InitWindow(screenWidth, screenHeight, "Hello Raylib");
 	InitAudioDevice();
 
 	Sound blip = LoadSound("src/blip.wav");
-
 	Wave blipWav = LoadWave("src/blip.wav");
 	float *ampArray = LoadWaveSamples(blipWav);
 	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
 
-
 	Camera2D camera = { 0 };
 	camera.zoom = 1.0f;
-
-	int zoomMode = 0;
 	SetTargetFPS(60);
-
 	float offset = 0.0f;
+
+    float targetWindowMs = 25.0f;
+    Spectrogram spec = computeSpec(ampArray, blipWav.frameCount, blipWav.sampleRate, targetWindowMs);
+    
+    printf("nfft: %d, hop: %d, numHops: %d, numBins: %d", spec.nfft, spec.hop, spec.numHops, spec.numBins);
 
 	// game loop
 	while (!WindowShouldClose())
 	{
-
+    printf("nfft: %d, hop: %d, numHops: %d, numBins: %d", spec.nfft, spec.hop, spec.numHops, spec.numBins);
 		float dt = GetFrameTime();
 		offset += dt * 100;
 		 
@@ -99,5 +108,76 @@ void createGraph()
 	DrawRectangle(10, GetScreenHeight() - 20, GetScreenWidth(), 10, RED);
 	DrawRectangle(10, 10, 10, GetScreenHeight(), RED);
 }
+
+int nearestPowerOf2(int n)
+{
+    int lower = 1;
+    while (lower * 2 <= n) lower *= 2;
+    int upper = lower * 2;
+    return (n - lower < upper - n) ? lower : upper;
+}
+
+Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate, float targetWindowMs)
+{
+    Spectrogram spec = { 0 };
+
+
+    int nfft = (int)((targetWindowMs / 1000.0f) * sampleRate);
+    nfft = nearestPowerOf2(nfft);
+    int hop = nfft / 4;
+    int numBins = nfft / 2 + 1;
+    int numHops = (frameCount - nfft) / hop + 1;
+
+    spec.nfft = nfft;
+    spec.hop = hop;
+    spec.numBins = numBins;
+    spec.numHops = numHops;
+
+    spec.magnitudesDb = (float **)malloc(sizeof(float *) * numHops);
+    for (int h = 0; h < numHops; h++)
+    {
+        spec.magnitudesDb[h] = (float *)malloc(sizeof(float) * numBins);
+    }
+
+    float *hann = (float *)malloc(sizeof(float) * nfft);
+    for (int k = 0; k < nfft; k++)
+    {
+        hann[k] = 0.5f * (1.0f - cosf(2.0f * PI * k / (nfft - 1)));
+    } 
+
+    kiss_fft_cfg cfg = kiss_fft_alloc(nfft, 0, NULL, NULL);
+    kiss_fft_cpx *cx_in = (kiss_fft_cpx *)malloc(sizeof(kiss_fft_cpx) * nfft);
+    kiss_fft_cpx *cx_out = (kiss_fft_cpx *)malloc(sizeof(kiss_fft_cpx) * nfft);
+
+    // multiplying the windows by the hann windowing to 
+    for (int h = 0; h < numHops; h++)
+    {
+        int hopStart = h * hop;
+        for (int k = 0; k < nfft; k++)
+        {
+            cx_in[k].r = ampArray[hopStart + k] * hann[k];
+            cx_in[k].i = 0.0f;
+        }
+        kiss_fft(cfg, cx_in, cx_out);
+
+        for (int k = 0; k < numBins; k++)
+        {
+            float re = cx_out[k].r;
+            float im = cx_out[k].i;
+            float mag = sqrtf(re * re + im * im);
+            spec.magnitudesDb[h][k] = 20.0f * log10f(mag + 1e-6f);
+        }
+
+    }
+
+    kiss_fft_free(cfg);
+    free(cx_in);
+    free(cx_out);
+    free(hann);
+
+    return spec;
+}
+
+
 
 
