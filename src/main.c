@@ -13,12 +13,18 @@ typedef struct
     int numBins;
     int nfft;
     int hop;
+
 } Spectrogram;
+
 
 void createGraph();
 int nearestPowerOf2(int n);
 Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate, float targetWindowMs);
 void freeSpec(Spectrogram *spec);
+Image generateSpecImage(Spectrogram spec);
+
+float minDb = 1e9f;
+float maxDb = 1e-9f;
 
 int main ()
 {
@@ -28,8 +34,8 @@ int main ()
 	InitWindow(screenWidth, screenHeight, "Hello Raylib");
 	InitAudioDevice();
 
-	Sound blip = LoadSound("src/blip.wav");
-	Wave blipWav = LoadWave("src/blip.wav");
+	Sound blip = LoadSound("src/air_raid.wav");
+	Wave blipWav = LoadWave("src/air_raid.wav");
 	float *ampArray = LoadWaveSamples(blipWav);
 	unsigned int sampleCount = blipWav.frameCount * blipWav.channels;
 
@@ -40,15 +46,34 @@ int main ()
 
     float targetWindowMs = 25.0f;
     Spectrogram spec = computeSpec(ampArray, blipWav.frameCount, blipWav.sampleRate, targetWindowMs);
+
+    for (int h = 0; h < spec.numHops; h++)
+    {
+        for (int k = 0; k < spec.numBins; k++)
+        {
+            int db = spec.magnitudesDb[h][k];
+            if (db < minDb) minDb = db;
+            if (db > maxDb) maxDb = db;
+        }
+    }
+
+    Image img = generateSpecImage(spec);
+
+    Texture2D tex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+
     
-    printf("nfft: %d, hop: %d, numHops: %d, numBins: %d", spec.nfft, spec.hop, spec.numHops, spec.numBins);
+
+
+    
 
 	// game loop
 	while (!WindowShouldClose())
 	{
-    printf("nfft: %d, hop: %d, numHops: %d, numBins: %d", spec.nfft, spec.hop, spec.numHops, spec.numBins);
-		float dt = GetFrameTime();
-		offset += dt * 100;
+        //printf("nfft: %d, hop: %d, numHops: %d, numBins: %d", spec.nfft, spec.hop, spec.numHops, spec.numBins);
+		//float dt = GetFrameTime();
+		//offset += dt * 100;
 		 
 
 		if (IsKeyPressed(KEY_SPACE)) PlaySound(blip);
@@ -78,14 +103,21 @@ int main ()
 			ClearBackground(BLACK);
 		
 			BeginMode2D(camera);
-				createGraph();
+                DrawTexturePro(
+                        tex,
+                        (Rectangle) {0, 0, tex.width, tex.height},
+                        (Rectangle) {0, 0, tex.width * 10, tex.height * 10},
+                        (Vector2) {0, 0},
+                        0.0f,
+                        WHITE
+                        );
 
-				for (int i = 0; i < sampleCount - 1 ; i++)
-				{
-					int y1 = 200 + (int)(ampArray[i] * 150);
-					int y2 = 200 + (int)(ampArray[i + 1] * 150);
-					DrawLine((10 + i) - offset, y1, (11 + i) - offset, y2, WHITE);
-				}
+//				for (int i = 0; i < sampleCount - 1 ; i++)
+//				{
+//					int y1 = 200 + (int)(ampArray[i] * 150);
+//					int y2 = 200 + (int)(ampArray[i + 1] * 150);
+//					DrawLine((10 + i) - offset, y1, (11 + i) - offset, y2, WHITE);
+//				}
 
 			EndMode2D();
 
@@ -132,6 +164,7 @@ Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate
     spec.hop = hop;
     spec.numBins = numBins;
     spec.numHops = numHops;
+    
 
     spec.magnitudesDb = (float **)malloc(sizeof(float *) * numHops);
     for (int h = 0; h < numHops; h++)
@@ -170,6 +203,8 @@ Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate
 
     }
 
+    
+
     kiss_fft_free(cfg);
     free(cx_in);
     free(cx_out);
@@ -177,6 +212,36 @@ Spectrogram computeSpec(float *ampArray, unsigned int frameCount, int sampleRate
 
     return spec;
 }
+
+
+
+
+Image generateSpecImage(Spectrogram spec)
+{
+    
+    Image img = GenImageColor(spec.numBins, spec.numHops, BLACK);
+
+    for (int h = 0; h < spec.numHops; h++)
+    {
+        for (int k = 0; k < spec.numBins; k++)
+        {
+            float db = spec.magnitudesDb[h][k];
+            float normalized = (db - minDb) / (maxDb - minDb);
+            
+            // clamp
+            if (normalized < 0.0f) normalized = 0.0f;
+            if (normalized > 1.0f) normalized = 1.0f;
+
+            unsigned char brightness = (unsigned char)(normalized * 255.0f);
+
+            Color c = {brightness, brightness, brightness, 255};
+            ImageDrawPixel(&img, k, h, c);
+        }
+    }
+    return img;
+}
+
+
 
 
 
